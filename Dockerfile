@@ -1,10 +1,10 @@
 # syntax=docker/dockerfile:1
 
 # -✂- this stage is used to develop and build the application locally -------------------------------------------------
-FROM docker.io/library/node:25-alpine AS builder
+FROM docker.io/library/node:26-alpine AS builder
 
 # install Go using the official image
-COPY --from=docker.io/library/golang:1.26-alpine /usr/local/go /usr/local/go
+COPY --from=docker.io/library/golang:1.27.5-alpine /usr/local/go /usr/local/go
 
 ENV \
   # add Go and Node.js "binaries" to the PATH

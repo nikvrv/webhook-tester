@@ -1,10 +1,10 @@
 /// <reference types="vite/client" />
 
-import { defineConfig } from 'vite'
+import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
-import { resolve, join } from 'path'
+import { join } from 'path'
 
-const rootDir = resolve(__dirname)
+const rootDir = import.meta.dirname
 const [distDir, srcDir] = [join(rootDir, 'dist'), join(rootDir, 'src')]
 const isWatchMode = ['serve', 'dev', 'watch'].some((arg) => process.argv.slice(2).some((a) => a.indexOf(arg) !== -1))
 const devServerProxyTo = process.env?.['DEV_SERVER_PROXY_TO'] || undefined
@@ -30,11 +30,12 @@ export default defineConfig({
     outDir: distDir,
     reportCompressedSize: false,
     assetsInlineLimit: 0, // default: 4096 (4 KiB)
-    rollupOptions: {
+    rolldownOptions: {
       input: {
         app: join(rootDir, 'index.html'), // the default entry point
       },
       output: {
+        comments: { legal: false },
         entryFileNames: 'js/[name]-[hash].js',
         chunkFileNames: 'js/[name]-[hash].js',
         assetFileNames: 'assets/[name]-[hash].[ext]',
@@ -56,10 +57,6 @@ export default defineConfig({
         }
       : undefined,
   },
-  esbuild: {
-    legalComments: 'none',
-  },
-  // @ts-expect-error https://vitest.dev/config/
   test: {
     globals: true,
     environment: 'jsdom',

@@ -7,10 +7,10 @@ generate:
 
 output-options:
   user-templates:
-    stdhttp/std-http-interface.tmpl: | # Original source: https://bit.ly/40EkPHr
+    server-interface.tmpl: |
       // ServerInterface represents all server handlers.
       type ServerInterface interface {
-        {{range .}}{{.SummaryAsComment }}
+        {{range .}}{{.SummaryAsComment .OperationId }}
           // ({{.Method}} {{.Path}})
           {{.OperationId}}(w http.ResponseWriter, r *http.Request{{genParamArgs .PathParams}}{{if .RequiresParamObject}}, params {{.OperationId}}Params{{end}})
         {{end}}

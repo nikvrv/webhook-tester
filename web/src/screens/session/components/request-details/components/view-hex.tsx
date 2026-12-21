@@ -85,7 +85,7 @@ export const ViewHex: React.FC<{
           The request body is large and has been trimmed to {lengthLimit} bytes for performance reasons.
         </Alert>
       )}
-      <Grid my="sm" justify="space-between" align="stretch" gutter="lg" grow>
+      <Grid my="sm" justify="space-between" align="stretch" gap="lg" grow>
         <Grid.Col span="content" visibleFrom="lg">
           <NativeSelect
             size="xs"
