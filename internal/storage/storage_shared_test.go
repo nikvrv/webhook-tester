@@ -46,6 +46,38 @@ func testSessionCreateReadDelete(
 
 	var ctx = context.Background()
 
+	t.Run("update response preserves history and lifetime", func(t *testing.T) {
+		t.Parallel()
+
+		impl := new(time.Minute, 2)
+		defer func() { _ = toCloser(impl).Close() }()
+
+		id, err := impl.NewSession(ctx, storage.Session{Code: 200})
+		require.NoError(t, err)
+		rid, err := impl.NewRequest(ctx, id, storage.Request{Method: "POST"})
+		require.NoError(t, err)
+		before, err := impl.GetSession(ctx, id)
+		require.NoError(t, err)
+
+		opts := storage.Session{Code: 500, Delay: time.Minute, ResponseBody: []byte("failed"),
+			Headers: []storage.HttpHeader{{Name: "X-Test", Value: "yes"}}}
+		require.NoError(t, impl.UpdateSession(ctx, id, opts))
+		after, err := impl.GetSession(ctx, id)
+		require.NoError(t, err)
+		assert.Equal(t, uint16(200), before.Code)
+		assert.Equal(t, before.CreatedAtUnixMilli, after.CreatedAtUnixMilli)
+		assert.WithinDuration(t, before.ExpiresAt, after.ExpiresAt, time.Second)
+		assert.Equal(t, opts.Code, after.Code)
+		assert.Equal(t, opts.Delay, after.Delay)
+		assert.Equal(t, opts.Headers, after.Headers)
+		assert.Equal(t, opts.ResponseBody, after.ResponseBody)
+		require.NoError(t, impl.UpdateSession(ctx, id, storage.Session{Code: 200}))
+		_, err = impl.GetRequest(ctx, id, rid)
+		require.NoError(t, err)
+		require.NoError(t, impl.DeleteSession(ctx, id))
+		require.ErrorIs(t, impl.UpdateSession(ctx, id, opts), storage.ErrSessionNotFound)
+	})
+
 	t.Run("create, read, delete", func(t *testing.T) {
 		t.Parallel()
 

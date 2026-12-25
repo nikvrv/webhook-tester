@@ -109,7 +109,7 @@ config:
     # @default 1m0s
     read: null
     # -- Maximum duration before timing out writes of the response (zero = no timeout)
-    # @default 1m0s
+    # @default 1m30s
     write: null
     # -- Maximum amount of time to wait for the next request (keep-alive, zero = no timeout)
     # @default 1m0s

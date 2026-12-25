@@ -53,6 +53,18 @@ paths:
         '404': {$ref: '#/components/responses/ErrorResponse'} # Not found
         '5XX': {$ref: '#/components/responses/ErrorResponse'} # Server error
 
+    put:
+      summary: Replace the response settings of an existing session without clearing requests
+      tags: [api]
+      operationId: apiSessionUpdate
+      parameters: [{$ref: '#/components/parameters/SessionUUIDInPath'}]
+      requestBody: {$ref: '#/components/requestBodies/CreateSessionRequest'}
+      responses:
+        '200': {$ref: '#/components/responses/SessionOptionsResponse'}
+        '400': {$ref: '#/components/responses/ErrorResponse'}
+        '404': {$ref: '#/components/responses/ErrorResponse'}
+        '5XX': {$ref: '#/components/responses/ErrorResponse'}
+
     delete:
       summary: Delete a session by UUID
       tags: [api]
@@ -236,7 +248,7 @@ components:
       properties:
         status_code: {$ref: '#/components/schemas/StatusCode'}
         headers: {type: array, items: {$ref: '#/components/schemas/HttpHeader'}}
-        delay: {type: integer, description: Delay in seconds, maximum: 30, example: 5, x-go-type: uint16}
+        delay: {type: integer, description: Delay in seconds, minimum: 0, maximum: 60, example: 5, x-go-type: uint16}
         response_body_base64: {$ref: '#/components/schemas/Base64Encoded'}
       required: [status_code, headers, delay, response_body_base64]
       additionalProperties: false
@@ -368,7 +380,7 @@ components:
 
   requestBodies: # --------------------------------------------- REQUESTS ---------------------------------------------
     CreateSessionRequest:
-      description: Options for creating a new session
+      description: Response settings for creating or updating a session
       content:
         application/json:
           schema: {$ref: '#/components/schemas/SessionResponseOptions'}

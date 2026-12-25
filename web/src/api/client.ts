@@ -18,6 +18,13 @@ type AppSettings = Readonly<{
   publicUrlRoot: URL | null
 }>
 
+export type ResponseSettings = {
+  statusCode?: number
+  headers?: Record<string, string> | Array<{ name: string; value: string }>
+  delay?: number
+  responseBody?: Uint8Array
+}
+
 type SessionOptions = Readonly<{
   uuid: string
   response: Readonly<{
@@ -165,32 +172,21 @@ export class Client {
     throw new APIErrorUnknown({ message: response.statusText, response })
   }
 
-  /**
-   * Creates a new session with the specified response settings.
-   *
-   * @throws {APIError}
-   */
-  async newSession({
-    statusCode = 200,
-    headers = {},
-    delay = 0,
-    responseBody = new Uint8Array(),
-  }: {
-    statusCode?: number
-    headers?: Record<string, string>
-    delay?: number
-    responseBody?: Uint8Array
-  }): Promise<SessionOptions> {
-    const { data, response } = await this.api.POST('/api/session', {
-      body: {
-        status_code: Math.min(Math.max(100, statusCode), 530), // clamp to the valid range
-        headers: Object.entries(headers)
-          .map(([name, value]) => ({ name, value })) // convert to array of objects
-          .filter((h) => h.value), // remove empty values
-        delay: Math.min(Math.max(0, delay), 30), // clamp to the valid range
-        response_body_base64: uint8ArrayToBase64(responseBody),
-      },
-    })
+  /** Create a webhook or replace the response of an existing webhook. */
+  async saveSession(
+    { statusCode = 200, headers = {}, delay = 0, responseBody = new Uint8Array() }: ResponseSettings,
+    sessionID?: string
+  ): Promise<SessionOptions> {
+    const body = {
+      status_code: statusCode,
+      headers: Array.isArray(headers) ? headers : Object.entries(headers).map(([name, value]) => ({ name, value })),
+      delay,
+      response_body_base64: uint8ArrayToBase64(responseBody),
+    }
+
+    const { data, response } = sessionID
+      ? await this.api.PUT('/api/session/{session_uuid}', { params: { path: { session_uuid: sessionID } }, body })
+      : await this.api.POST('/api/session', { body })
 
     if (data) {
       return Object.freeze({

@@ -7,6 +7,7 @@ import {
   IconBuildingTunnel,
   IconCirclePlusFilled,
   IconCopy,
+  IconEdit,
   IconRefreshAlert,
   IconUsersGroup,
 } from '@tabler/icons-react'
@@ -24,9 +25,11 @@ export const Header: React.FC<{
   onBurgerClick: () => void
 }> = ({ currentVersion, latestVersion, isBurgerOpened = false, onBurgerClick = () => {} }) => {
   const clipboard = useClipboard({ timeout: 500 })
-  const { webHookUrl, allSessionIDs } = useData()
+  const { session, webHookUrl, allSessionIDs } = useData()
   const { tunnelEnabled, tunnelUrl } = useSettings()
   const [isNewSessionModalOpened, newSessionModalHandlers] = useDisclosure(false)
+
+  const [editing, editHandlers] = useDisclosure(false)
 
   const isUpdateAvailable: boolean | null =
     currentVersion && latestVersion && currentVersion.compare(latestVersion) === -1
@@ -47,6 +50,7 @@ export const Header: React.FC<{
 
   return (
     <>
+      {editing && session && <NewSessionModal key={session.sID} opened editing onClose={editHandlers.close} />}
       <NewSessionModal opened={isNewSessionModalOpened} onClose={newSessionModalHandlers.close} />
 
       <Group h="100%" px="sm" gap="xs" wrap="nowrap" justify="space-between">
@@ -80,7 +84,7 @@ export const Header: React.FC<{
               Tunnel
             </Button>
           )}
-          <Button.Group visibleFrom="lg">
+          <Button.Group visibleFrom="xl">
             {isUpdateAvailable && !!latestVersion ? (
               <Button
                 variant="default"
@@ -146,17 +150,30 @@ export const Header: React.FC<{
               variant="default"
               onClick={handleCopyWebhookUrl}
               disabled={!webHookUrl}
-              visibleFrom="md"
+              visibleFrom="lg"
             >
               Copy URL
             </Button>
 
             <Button
-              leftSection={<IconCirclePlusFilled size="1.3em" />}
+              aria-label="Edit response"
+              title="Edit response"
+              variant="light"
               color="teal"
-              onClick={newSessionModalHandlers.open}
+              px="sm"
+              onClick={editHandlers.open}
+              disabled={!session}
             >
-              New URL
+              <IconEdit size="1.2em" />
+              <Text component="span" visibleFrom="md" size="sm" ml="xs">
+                Edit response
+              </Text>
+            </Button>
+            <Button aria-label="New URL" px="sm" color="teal" onClick={newSessionModalHandlers.open}>
+              <IconCirclePlusFilled size="1.3em" />
+              <Text component="span" size="sm" ml="xs">
+                New URL
+              </Text>
             </Button>
           </Button.Group>
         </Group>

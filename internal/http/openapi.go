@@ -42,7 +42,7 @@ type OpenAPI struct {
 
 	handlers struct {
 		settingsGet        func() openapi.SettingsResponse
-		sessionCreate      func(context.Context, openapi.CreateSessionRequest) (*openapi.SessionOptionsResponse, error)
+		saveSession        func(context.Context, openapi.CreateSessionRequest, *sID) (*openapi.SessionOptionsResponse, error)
 		sessionCheckExists func(ctx context.Context, ids []openapi.UUID) (*openapi.CheckSessionExistsResponse, error)
 		sessionGet         func(context.Context, sID) (*openapi.SessionOptionsResponse, error)
 		sessionDelete      func(context.Context, sID) (*openapi.SuccessfulOperationResponse, error)
@@ -72,7 +72,7 @@ func NewOpenAPI(
 	var si = &OpenAPI{log: log}
 
 	si.handlers.settingsGet = settings_get.New(cfg).Handle
-	si.handlers.sessionCreate = session_create.New(db).Handle
+	si.handlers.saveSession = session_create.New(db).Handle
 	si.handlers.sessionCheckExists = session_check_exists.New(db).Handle
 	si.handlers.sessionGet = session_get.New(db).Handle
 	si.handlers.sessionDelete = session_delete.New(db).Handle
@@ -94,6 +94,15 @@ func (o *OpenAPI) ApiSettings(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (o *OpenAPI) ApiSessionCreate(w http.ResponseWriter, r *http.Request) {
+	o.saveSession(w, r, nil)
+}
+
+// ApiSessionUpdate replaces the response for an existing webhook.
+func (o *OpenAPI) ApiSessionUpdate(w http.ResponseWriter, r *http.Request, id sID) {
+	o.saveSession(w, r, &id)
+}
+
+func (o *OpenAPI) saveSession(w http.ResponseWriter, r *http.Request, id *sID) {
 	var payload openapi.CreateSessionRequest
 
 	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
@@ -108,7 +117,9 @@ func (o *OpenAPI) ApiSessionCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if resp, err := o.handlers.sessionCreate(r.Context(), payload); err != nil {
+	if resp, err := o.handlers.saveSession(r.Context(), payload, id); errors.Is(err, storage.ErrNotFound) {
+		o.errorToJson(w, err, http.StatusNotFound)
+	} else if err != nil {
 		o.errorToJson(w, err, http.StatusInternalServerError)
 	} else {
 		o.respToJson(w, resp)

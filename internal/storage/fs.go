@@ -167,13 +167,18 @@ func (s *FS) isOpenAndNotDone(ctx context.Context) error {
 func (s *FS) sessionDir(sID string) string { return path.Join(s.root, sID) }
 
 func (s *FS) findSessionFile(sID string) (filePath string, _ *time.Time, _ error) {
-	var (
-		dir   = s.sessionDir(sID)
-		files []os.DirEntry
-	)
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 
-	if err := s.withLock(true, func() (err error) { files, err = os.ReadDir(dir); return }); err != nil { //nolint:nlreturn,lll
-		return "", nil, err // directory reading failed
+	return s.findSessionFileLocked(sID)
+}
+
+func (s *FS) findSessionFileLocked(sID string) (string, *time.Time, error) {
+	dir := s.sessionDir(sID)
+
+	files, readErr := os.ReadDir(dir)
+	if readErr != nil {
+		return "", nil, readErr
 	}
 
 	const prefix, postfix = "session.", ".json"
@@ -378,6 +383,69 @@ func (s *FS) GetSession(ctx context.Context, sID string) (*Session, error) {
 	session.ExpiresAt = *expiresAt
 
 	return &session, nil
+}
+
+// UpdateSession replaces the settings file without changing the expiration in its name.
+func (s *FS) UpdateSession(ctx context.Context, sID string, settings Session) error {
+	if err := s.isOpenAndNotDone(ctx); err != nil {
+		return err
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	name, expiry, findErr := s.findSessionFileLocked(sID)
+	switch {
+	case errors.Is(findErr, os.ErrNotExist):
+		return ErrSessionNotFound
+	case findErr != nil:
+		return findErr
+	case !expiry.After(s.timeNow()):
+		return ErrSessionNotFound
+	}
+
+	raw, readErr := os.ReadFile(name)
+	if readErr != nil {
+		return readErr
+	}
+
+	var current Session
+	if err := s.encDec.Decode(raw, &current); err != nil {
+		return err
+	}
+
+	settings.CreatedAtUnixMilli = current.CreatedAtUnixMilli
+
+	data, encErr := s.encDec.Encode(settings)
+	if encErr != nil {
+		return encErr
+	}
+
+	return s.replaceSessionFile(name, data)
+}
+
+func (s *FS) replaceSessionFile(name string, data []byte) error {
+	f, createErr := os.CreateTemp(path.Dir(name), ".response-*")
+	if createErr != nil {
+		return createErr
+	}
+
+	defer func() { _ = os.Remove(f.Name()) }()
+
+	if err := f.Chmod(s.filePerm); err != nil {
+		_ = f.Close()
+
+		return err
+	}
+
+	_, writeErr := f.Write(data)
+	closeErr := f.Close()
+
+	if err := errors.Join(writeErr, closeErr); err != nil {
+		return err
+	}
+
+	return os.Rename(f.Name(), name)
 }
 
 func (s *FS) AddSessionTTL(ctx context.Context, sID string, howMuch time.Duration) error {

@@ -34,11 +34,15 @@ func TestServer_StartHTTP(t *testing.T) {
 
 	const webhookResponse = "CAPTURED !!! OLOLO"
 
-	sID, err := db.NewSession(ctx, storage.Session{
+	captureID, err := db.NewSession(ctx, storage.Session{
 		Code:         http.StatusExpectationFailed,
 		ResponseBody: []byte(webhookResponse),
 		Headers:      []storage.HttpHeader{{Name: "Content-Type", Value: "text/someShit"}},
 	})
+	require.NoError(t, err)
+
+	// The API route test deletes its session while webhook capture runs in parallel.
+	sID, err := db.NewSession(ctx, storage.Session{Code: http.StatusOK})
 	require.NoError(t, err)
 
 	rID, err := db.NewRequest(ctx, sID, storage.Request{})
@@ -123,7 +127,7 @@ func TestServer_StartHTTP(t *testing.T) {
 	t.Run("webhook capture", func(t *testing.T) {
 		t.Parallel()
 
-		var status, body, headers = sendRequest(t, "POST", baseUrl+"/"+sID)
+		var status, body, headers = sendRequest(t, "POST", baseUrl+"/"+captureID)
 
 		require.Equal(t, http.StatusExpectationFailed, status)
 		require.Contains(t, string(body), webhookResponse)
@@ -139,6 +143,7 @@ func TestServer_StartHTTP(t *testing.T) {
 		for i, params := range []struct{ method, url string }{ // order matters
 			{http.MethodPost, "/api/session"},
 			{http.MethodGet, "/api/session/" + sID},
+			{http.MethodPut, "/api/session/" + sID},
 			{http.MethodGet, "/api/session/" + sID + "/requests"},
 			{http.MethodGet, "/api/session/" + sID + "/requests/subscribe"},
 			{http.MethodGet, "/api/session/" + sID + "/requests/" + rID},

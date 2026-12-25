@@ -25,6 +25,9 @@ type Storage interface {
 	// If the session is not found, ErrSessionNotFound will be returned.
 	GetSession(_ context.Context, sID string) (*Session, error)
 
+	// UpdateSession replaces only the response settings of an existing session.
+	UpdateSession(ctx context.Context, sID string, settings Session) error
+
 	// AddSessionTTL adds the specified TTL to the session (and all its requests) with the specified ID.
 	AddSessionTTL(_ context.Context, sID string, howMuch time.Duration) error
 

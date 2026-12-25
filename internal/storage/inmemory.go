@@ -189,16 +189,41 @@ func (s *InMemory) GetSession(ctx context.Context, sID string) (*Session, error)
 	}
 
 	data.Lock()
-	var expiresAt = data.session.ExpiresAt //nolint:wsl_v5
+	snapshot := data.session
 	data.Unlock()
 
-	if expiresAt.Before(s.timeNow()) {
+	if snapshot.ExpiresAt.Before(s.timeNow()) {
 		s.sessions.Delete(sID)
 
 		return nil, ErrSessionNotFound // session has been expired
 	}
 
-	return &data.session, nil
+	return &snapshot, nil
+}
+
+// UpdateSession swaps the response under the same lock used to read a snapshot.
+func (s *InMemory) UpdateSession(ctx context.Context, sID string, settings Session) error {
+	if err := s.isOpenAndNotDone(ctx); err != nil {
+		return err
+	}
+
+	data, ok := s.sessions.Load(sID)
+	if !ok {
+		return ErrSessionNotFound
+	}
+
+	data.Lock()
+	defer data.Unlock()
+
+	if !data.session.ExpiresAt.After(s.timeNow()) {
+		return ErrSessionNotFound
+	}
+
+	settings.CreatedAtUnixMilli = data.session.CreatedAtUnixMilli
+	settings.ExpiresAt = data.session.ExpiresAt
+	data.session = settings
+
+	return nil
 }
 
 func (s *InMemory) AddSessionTTL(ctx context.Context, sID string, howMuch time.Duration) error {

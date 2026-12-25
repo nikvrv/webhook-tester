@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { APIErrorNotFound, type Client, RequestEventAction } from '~/api'
+import { APIErrorNotFound, type Client, type ResponseSettings, RequestEventAction } from '~/api'
 import { Database } from '~/db'
 import { UsedStorageKeys, useSettings, useStorage } from '~/shared'
 
@@ -33,17 +33,8 @@ type DataContext = {
   readonly lastUsedSID: string | null
 
   /** Create a new session */
-  newSession({
-    statusCode,
-    headers,
-    delay,
-    responseBody,
-  }: {
-    statusCode?: number
-    headers?: Record<string, string>
-    delay?: number
-    responseBody?: Uint8Array
-  }): Promise<Readonly<Session>>
+  newSession(settings: ResponseSettings): Promise<Readonly<Session>>
+  updateSession(sID: string, settings: ResponseSettings): Promise<Readonly<Session>>
 
   /**
    * Switch to a session with the given ID.
@@ -111,6 +102,7 @@ const notInitialized = (): never => {
 const dataContext = createContext<DataContext>({
   lastUsedSID: null,
   newSession: () => notInitialized(),
+  updateSession: () => notInitialized(),
   switchToSession: () => notInitialized(),
   session: null,
   allSessionIDs: [],
@@ -295,44 +287,41 @@ export const DataProvider: React.FC<{
     [api, db]
   )
 
-  /** Create a new session */
-  const newSession = useCallback(
-    async ({
-      statusCode = 200, // default session options
-      headers = {},
-      delay = 0,
-      responseBody = new Uint8Array(),
-    }: {
-      statusCode?: number
-      headers?: Record<string, string>
-      delay?: number
-      responseBody?: Uint8Array
-    }): Promise<Readonly<Session>> => {
-      // save the session to the server
-      const opts = await api.newSession({ statusCode, headers, delay, responseBody })
-
-      // add the session ID to the list of all session IDs (update the state)
-      setAllSessionIDs((prev) => [...prev, opts.uuid])
-
-      // save the session to the database
-      await db.putSession({
+  const cacheSession = useCallback(
+    async (opts: Awaited<ReturnType<Client['getSession']>>) => {
+      const saved = Object.freeze({
         sID: opts.uuid,
-        responseCode: statusCode,
-        responseDelay: delay,
-        responseHeaders: Object.entries(headers).map(([name, value]) => ({ name, value })),
-        responseBody,
-        createdAt: opts.createdAt,
+        responseCode: opts.response.statusCode,
+        responseDelay: opts.response.delay,
+        responseHeaders: [...opts.response.headers],
+        responseBody: opts.response.body,
       })
 
-      return Object.freeze({
-        sID: opts.uuid,
-        responseCode: statusCode,
-        responseHeaders: Object.entries(headers).map(([name, value]) => ({ name, value })),
-        responseDelay: delay,
-        responseBody,
-      })
+      await db.putSession({ ...saved, createdAt: opts.createdAt })
+      return saved
     },
-    [api, db]
+    [db]
+  )
+
+  const saveSession = useCallback(
+    async (settings: ResponseSettings, sID?: string): Promise<Readonly<Session>> => {
+      const opts = await api.saveSession(settings, sID)
+      const saved = await cacheSession(opts)
+      if (sID) {
+        setSession((current) => (current?.sID === sID ? saved : current))
+      } else {
+        setAllSessionIDs((prev) => [...prev, opts.uuid])
+      }
+
+      return saved
+    },
+    [api, cacheSession]
+  )
+
+  const newSession = useCallback((settings: ResponseSettings) => saveSession(settings), [saveSession])
+  const updateSession = useCallback(
+    (sID: string, settings: ResponseSettings) => saveSession(settings, sID),
+    [saveSession]
   )
 
   /**
@@ -424,78 +413,28 @@ export const DataProvider: React.FC<{
         const dbSession = await db.getSession(sID)
 
         if (dbSession) {
-          // if the session exists in the database
-          setSession(
-            Object.freeze({
-              sID: dbSession.sID,
-              responseCode: dbSession.responseCode,
-              responseDelay: dbSession.responseDelay,
-              responseHeaders: dbSession.responseHeaders,
-              responseBody: dbSession.responseBody,
-            })
-          )
+          setSession(dbSession)
+          setLastUsedSID(sID)
+        }
 
-          setLastUsedSID(dbSession.sID)
-
-          // load requests for the session
-          const requestsSlow = await loadRequests(dbSession.sID)
-
-          // return a function that resolves the second (slow) promise
-          return async () => {
-            try {
-              await requestsSlow()
-              await subscribeToRequestEvents(dbSession.sID, listeners)
-            } catch (err) {
-              unsubscribe() // unsubscribe from the session requests if something went wrong
-              setLastUsedSID(null) // unset the last used session ID
-              setSession(null) // clear the session state
-
-              throw err // reject the second (slow) promise
+        const requestsSlow = await loadRequests(sID)
+        return async () => {
+          try {
+            // A cached webhook may have been edited through the API or another browser.
+            const fresh = await cacheSession(await api.getSession(sID))
+            setSession(fresh)
+            setLastUsedSID(sID)
+            if (!dbSession) {
+              setAllSessionIDs((prev) => (prev.includes(sID) ? prev : [...prev, sID]))
             }
-          }
-        } else {
-          // otherwise, load the session from the server
-          return async () => {
-            try {
-              const apiSession = await api.getSession(sID)
 
-              // save the session to the database
-              await db.putSession({
-                sID: apiSession.uuid,
-                responseCode: apiSession.response.statusCode,
-                responseDelay: apiSession.response.delay,
-                responseHeaders: [...apiSession.response.headers],
-                responseBody: apiSession.response.body,
-                createdAt: apiSession.createdAt,
-              })
-
-              setAllSessionIDs((prev) => [...prev, apiSession.uuid])
-
-              setSession(
-                Object.freeze({
-                  sID: apiSession.uuid,
-                  responseCode: apiSession.response.statusCode,
-                  responseDelay: apiSession.response.delay,
-                  responseHeaders: [...apiSession.response.headers],
-                  responseBody: apiSession.response.body,
-                })
-              )
-
-              setLastUsedSID(apiSession.uuid)
-
-              // load requests for the session
-              const requestsSlow = await loadRequests(apiSession.uuid)
-
-              // load requests from the server and subscribe to the session requests
-              await requestsSlow()
-              await subscribeToRequestEvents(apiSession.uuid, listeners)
-            } catch (err) {
-              unsubscribe() // unsubscribe from the session requests if something went wrong
-              setLastUsedSID(null) // unset the last used session ID
-              setSession(null) // clear the session state
-
-              throw err // reject the second (slow) promise
-            }
+            await requestsSlow()
+            await subscribeToRequestEvents(sID, listeners)
+          } catch (err) {
+            unsubscribe()
+            setLastUsedSID(null)
+            setSession(null)
+            throw err
           }
         }
       } catch (err) {
@@ -505,7 +444,7 @@ export const DataProvider: React.FC<{
         throw err // reject the first (fast) promise
       }
     },
-    [api, db, loadRequests, subscribeToRequestEvents, setLastUsedSID]
+    [api, db, cacheSession, loadRequests, subscribeToRequestEvents, setLastUsedSID]
   )
 
   /**
@@ -782,6 +721,7 @@ export const DataProvider: React.FC<{
       value={{
         lastUsedSID,
         newSession,
+        updateSession,
         switchToSession,
         session,
         allSessionIDs,

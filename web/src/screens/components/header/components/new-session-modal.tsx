@@ -3,7 +3,7 @@ import { Button, Checkbox, Group, Modal, NumberInput, Text, Textarea } from '@ma
 import { IconCodeAsterisk, IconHeading, IconHourglassHigh, IconVersions } from '@tabler/icons-react'
 import { notifications as notify } from '@mantine/notifications'
 import { useNavigate } from 'react-router-dom'
-import { useStorage, UsedStorageKeys, type StorageArea, useSettings, useData } from '~/shared'
+import { useStorage, UsedStorageKeys, type StorageArea, useData } from '~/shared'
 import { pathTo, RouteIDs } from '~/routing'
 
 /** Controls for the new session modal */
@@ -25,7 +25,7 @@ const controls = {
   // response delay
   delay: {
     def: 0,
-    limits: { min: 0, max: 30 },
+    limits: { min: 0, max: 60 },
     key: UsedStorageKeys.NewSessionSessionDelay,
     area: 'session' satisfies StorageArea as StorageArea,
   },
@@ -72,63 +72,69 @@ const validate: { [K in keyof typeof controls]: (v: unknown) => boolean } = {
   destroy: (v) => typeof v === 'boolean',
 }
 
+// Edits are disposable drafts. Only the creation form remembers defaults between openings.
+function useResponseField<T>(field: { def: T; key: UsedStorageKeys; area: StorageArea }, initial?: T) {
+  const defaults = useStorage<T>(field.def, field.key, field.area)
+  const draft = useState<T>(initial ?? field.def)
+  return initial === undefined ? defaults : draft
+}
+
 export const NewSessionModal: React.FC<{
+  editing?: boolean
   opened: boolean
   onClose: () => void
-}> = ({ opened, onClose }) => {
+}> = ({ opened, onClose, editing = false }) => {
   const navigate = useNavigate()
-  const { maxRequestBodySize: maxBodySize } = useSettings()
-  const { session, newSession, destroySession } = useData()
-  const [loading, setLoading] = useState<boolean>(false)
-
-  const [status, setStatus] = useStorage<number>(controls.code.def, controls.code.key, controls.code.area)
-  const [headers, setHeaders] = useStorage<string>(controls.head.def, controls.head.key, controls.head.area)
-  const [delay, setDelay] = useStorage<number>(controls.delay.def, controls.delay.key, controls.delay.area)
-  const [body, setBody] = useStorage<string>(controls.body.def, controls.body.key, controls.body.area)
+  const { session, newSession, updateSession, destroySession } = useData()
+  const [loading, setLoading] = useState(false)
+  const target = editing ? session : null
+  const initialBody = target ? new TextDecoder().decode(target.responseBody) : undefined
+  const [status, setStatus] = useResponseField<number>(controls.code, target?.responseCode)
+  const [headers, setHeaders] = useResponseField<string>(
+    controls.head,
+    target?.responseHeaders.map(({ name, value }) => `${name}: ${value}`).join('\n')
+  )
+  const [delay, setDelay] = useResponseField<number>(controls.delay, target?.responseDelay)
+  const [body, setBody] = useResponseField<string>(controls.body, initialBody)
   const [destroy, setDestroy] = useStorage<boolean>(controls.destroy.def, controls.destroy.key, controls.destroy.area)
 
   const wrongStatusCode = useMemo(() => !validate.code(status), [status])
   const wrongHeaders = useMemo(() => !validate.head(headers), [headers])
   const wrongDelay = useMemo(() => !validate.delay(delay), [delay])
-  const wrongResponseBody = useMemo(() => {
-    let bodyIsValid = validate.body(body)
-
-    // if max body size is set and the body is valid, check the body length
-    if (!!maxBodySize && bodyIsValid) {
-      bodyIsValid = body.length <= maxBodySize
-    }
-
-    return !bodyIsValid
-  }, [body, maxBodySize])
-  const createDisabled = useMemo(
+  const wrongResponseBody = Array.from(body).length > 10240
+  const saveDisabled = useMemo(
     () => wrongStatusCode || wrongHeaders || wrongDelay || wrongResponseBody,
     [wrongStatusCode, wrongHeaders, wrongDelay, wrongResponseBody]
   )
 
-  /** Handle the creation of a new session */
-  const handleCreate = () => {
+  const handleSave = () => {
     // if any of the fields are invalid, return (kinda fuse)
     if (wrongStatusCode || wrongHeaders || wrongDelay || wrongResponseBody) {
       return
     }
 
-    // cook the headers (convert text to an array and then to object)
-    const respHeaders: { [k: string]: string } = Object.fromEntries(
-      headersTextToHeaders(headers).map((h) => [h.name, h.value])
-    )
-
-    // set the loading state
+    const settings = {
+      statusCode: status,
+      headers: headersTextToHeaders(headers),
+      delay,
+      responseBody: target && initialBody === body ? target.responseBody : new TextEncoder().encode(body),
+    }
     setLoading(true)
+
+    if (target) {
+      updateSession(target.sID, settings)
+        .then(() => {
+          notify.show({ title: 'Response saved', message: `HTTP ${status} · ${delay}s`, color: 'teal' })
+          onClose()
+        })
+        .catch((error) => notify.show({ title: 'Failed to save response', message: String(error), color: 'red' }))
+        .finally(() => setLoading(false))
+      return
+    }
 
     const id = notify.show({ title: 'Creating new WebHook', message: null, autoClose: false, loading: true })
 
-    // create the new session
-    newSession({
-      statusCode: status,
-      headers: Object.keys(respHeaders).length > 0 ? respHeaders : undefined,
-      delay: delay > 0 ? delay : undefined,
-      responseBody: body.trim().length > 0 ? new TextEncoder().encode(body) : undefined,
-    })
+    newSession(settings)
       .then((opts) => {
         notify.update({
           id,
@@ -176,7 +182,7 @@ export const NewSessionModal: React.FC<{
       overlayProps={{ backgroundOpacity: 0.55, blur: 3 }}
       title={
         <Text size="lg" fw={700}>
-          Configure URL
+          {editing ? 'Edit response' : 'Configure URL'}
         </Text>
       }
       centered
@@ -189,11 +195,25 @@ export const NewSessionModal: React.FC<{
         leftSection={<IconCodeAsterisk />}
         min={controls.code.limits.min}
         max={controls.code.limits.max}
-        error={wrongStatusCode}
+        error={wrongStatusCode && 'Enter a status code from 200 to 530'}
         disabled={loading}
         value={status}
         onChange={(v: string | number): void => setStatus(typeof v === 'string' ? parseInt(v, 10) : v)}
       />
+      <Group gap="xs">
+        {[200, 403, 500].map((code) => (
+          <Button
+            key={code}
+            size="compact-sm"
+            disabled={loading}
+            variant={status === code ? 'filled' : 'light'}
+            color={code === 200 ? 'teal' : 'red'}
+            onClick={() => setStatus(code)}
+          >
+            {code}
+          </Button>
+        ))}
+      </Group>
       <Textarea
         my="sm"
         label="Response headers"
@@ -202,7 +222,7 @@ export const NewSessionModal: React.FC<{
         styles={{ input: { fontFamily: 'monospace', fontSize: '0.9em' } }}
         minRows={2}
         maxRows={10}
-        error={wrongHeaders}
+        error={wrongHeaders && 'Use one Name: value pair per line, up to 10 headers'}
         disabled={loading}
         value={headers}
         onChange={(e) => setHeaders(e.currentTarget.value)}
@@ -210,13 +230,13 @@ export const NewSessionModal: React.FC<{
       />
       <NumberInput
         my="sm"
-        label="Response delay (seconds)"
+        label="Response delay (0–60 seconds)"
         placeholder="0"
         allowDecimal={false}
         leftSection={<IconHourglassHigh />}
         min={controls.delay.limits.min}
         max={controls.delay.limits.max}
-        error={wrongDelay}
+        error={wrongDelay && 'Enter a delay from 0 to 60 seconds'}
         disabled={loading}
         value={delay}
         onChange={(v: string | number): void => setDelay(typeof v === 'string' ? parseInt(v, 10) : v)}
@@ -229,31 +249,33 @@ export const NewSessionModal: React.FC<{
         styles={{ input: { fontFamily: 'monospace', fontSize: '0.9em' } }}
         minRows={1}
         maxRows={15}
-        error={wrongResponseBody}
+        error={wrongResponseBody && 'Maximum 10,240 characters'}
         disabled={loading}
         value={body}
         onChange={(e) => setBody(e.currentTarget.value)}
         autosize
       />
-      <Group mt="xl" justify="space-between">
-        <Checkbox
-          my="sm"
-          label="Destroy current session"
-          disabled={loading}
-          checked={destroy}
-          onChange={(e) => setDestroy(e.currentTarget.checked)}
-        />
+      <Group mt="xl" justify={editing ? 'flex-end' : 'space-between'}>
+        {!editing && (
+          <Checkbox
+            my="sm"
+            label="Destroy current session"
+            disabled={loading}
+            checked={destroy}
+            onChange={(e) => setDestroy(e.currentTarget.checked)}
+          />
+        )}
         <Button
           variant="filled"
           color="green"
           size="md"
           radius="xl"
-          onClick={handleCreate}
-          disabled={createDisabled}
+          onClick={handleSave}
+          disabled={saveDisabled}
           loading={loading}
           data-autofocus
         >
-          Create
+          {editing ? 'Save response' : 'Create'}
         </Button>
       </Group>
     </Modal>
@@ -267,8 +289,6 @@ const headersTextToHeaders = (text: string): Array<{ name: string; value: string
     .map((line) => line.trim()) // trim each line
     .filter((line) => line.length > 0) // filter out empty lines
     .map((line) => {
-      const [name, ...valueParts] = line.split(': ')
-      const value = valueParts.join(': ') // join in case of additional colons in value
-
-      return { name: name.trim(), value: value.trim() }
+      const colon = line.indexOf(':')
+      return { name: colon < 0 ? '' : line.slice(0, colon).trim(), value: line.slice(colon + 1).trim() }
     })

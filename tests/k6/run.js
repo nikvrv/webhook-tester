@@ -46,6 +46,7 @@ export default (ctx) => {
     group('session', () => {
       testApiCreateSessionNegative(baseUrl)
       testApiSessionGetNegative(baseUrl)
+      testApiSessionUpdate(baseUrl)
 
       for (let statusCode = 200; statusCode <= 530; statusCode++) { // all possible status codes
         const [headerName, headerValue] = ['X-Custom' + randomString(10).toLowerCase(), randomString(10)]
@@ -172,7 +173,7 @@ const testApiCreateSessionNegative = (baseUrl) => group('create', () => {
       response_body_base64: ''
     }],
     'negative delay': ['delay', {status_code: 200, headers: [], delay: -1, response_body_base64: ''}],
-    'too big delay': ['delay', {status_code: 200, headers: [], delay: 31, response_body_base64: ''}],
+    'too big delay': ['delay', {status_code: 200, headers: [], delay: 61, response_body_base64: ''}],
     'invalid base64': ['cannot decode response body', {
       status_code: 200,
       headers: [],
@@ -307,4 +308,30 @@ const testApiSessionDelete = (baseUrl, sID) => group('delete', () => {
 
   // try to delete it again
   check(http.del(`${baseUrl}/api/session/${sID}`), {'status is 404': (r) => r.status === 404})
+})
+
+const testApiSessionUpdate = (baseUrl) => group('update response', () => {
+  const id = testApiCreateSession(baseUrl, 200, [], 'initial')
+  const api = `${baseUrl}/api/session/${id}`
+  const url = `${baseUrl}/${id}`
+  const update = (code, delay) => http.put(api, JSON.stringify({
+    status_code: code, delay, headers: [{name: 'X-Test', value: 'edited'}], response_body_base64: b64encode('updated'),
+  }))
+  const initial = http.get(api).json()
+  http.post(url, 'first')
+  check(update(500, 60), {
+    '60 seconds accepted': (r) => r.status === 200 && r.json('response.delay') === 60,
+    'same session': (r) => r.json('uuid') === id && r.json('created_at_unix_milli') === initial.created_at_unix_milli,
+  })
+  check(update(200, 61), {'61 seconds rejected': (r) => r.status === 400})
+  check(http.get(api), {'invalid edit kept settings': (r) => r.json('response.status_code') === 500})
+  for (const code of [500, 403, 200]) {
+    check(update(code, 0), {'saved response': (r) => r.status === 200})
+    check(http.post(url, 'next'), {
+      'same URL uses edited response': (r) => r.status === code && r.body === 'updated' && r.headers['X-Test'] === 'edited',
+    })
+  }
+  check(http.get(api + '/requests'), {'kept history': (r) => r.json().length === 4})
+  http.del(api)
+  check(update(200, 0), {'does not recreate deleted sessions': (r) => r.status === 404})
 })

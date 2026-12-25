@@ -135,6 +135,30 @@ func (s *Redis) GetSession(ctx context.Context, sID string) (*Session, error) {
 	return &session, nil
 }
 
+// UpdateSession keeps the current Redis expiration and never creates missing keys.
+func (s *Redis) UpdateSession(ctx context.Context, sID string, settings Session) error {
+	current, getErr := s.GetSession(ctx, sID)
+	if getErr != nil {
+		return getErr
+	}
+
+	settings.CreatedAtUnixMilli = current.CreatedAtUnixMilli
+
+	data, encErr := s.encDec.Encode(settings)
+	if encErr != nil {
+		return encErr
+	}
+
+	args := redis.SetArgs{Mode: "XX", KeepTTL: true}
+
+	err := s.client.SetArgs(ctx, s.sessionKey(sID), data, args).Err()
+	if errors.Is(err, redis.Nil) {
+		return ErrSessionNotFound
+	}
+
+	return err
+}
+
 func (s *Redis) AddSessionTTL(ctx context.Context, sID string, howMuch time.Duration) error {
 	if err := ctx.Err(); err != nil {
 		return err // context is done

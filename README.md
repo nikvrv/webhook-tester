@@ -73,6 +73,16 @@ You'll never miss a request!
 
 ## ⁉ FAQ
 
+**Can I change the response without replacing my webhook URL?**
+
+Choose **Edit response** in the header to change the status, headers, body or delay (0–60 seconds).
+Saving keeps the URL and request history. In-flight requests finish with their original settings.
+A status code in the request path (for example `/404`) still overrides the saved status.
+For a 60-second delay, set client and reverse proxy timeouts above 60 seconds.
+
+Use `PUT /api/session/{session_uuid}` with the same JSON fields as `POST /api/session` to replace the response via API.
+Anyone with access to the management API and session UUID can change the response.
+
 **Can I have pre-defined (static) webhook URLs (sessions) to ensure that the sent request will be captured even
 without data persistence?**
 
@@ -172,7 +182,7 @@ The following flags are supported:
 | `--addr="…"`                  | IP (v4 or v6) address to listen on (0.0.0.0 to bind to all interfaces)                                                                                       | string   |         `"0.0.0.0"`          | `SERVER_ADDR`, `LISTEN_ADDR` |
 | `--port="…"`                  | HTTP server port                                                                                                                                             | uint     |            `8080`            |         `HTTP_PORT`          |
 | `--read-timeout="…"`          | maximum duration for reading the entire request, including the body (zero = no timeout)                                                                      | duration |            `1m0s`            |     `HTTP_READ_TIMEOUT`      |
-| `--write-timeout="…"`         | maximum duration before timing out writes of the response (zero = no timeout)                                                                                | duration |            `1m0s`            |     `HTTP_WRITE_TIMEOUT`     |
+| `--write-timeout="…"`         | maximum duration before timing out writes of the response (zero = no timeout)                                                                                | duration |            `1m30s`           |     `HTTP_WRITE_TIMEOUT`     |
 | `--idle-timeout="…"`          | maximum amount of time to wait for the next request (keep-alive, zero = no timeout)                                                                          | duration |            `1m0s`            |     `HTTP_IDLE_TIMEOUT`      |
 | `--storage-driver="…"`        | storage driver (memory/redis/fs)                                                                                                                             | string   |          `"memory"`          |       `STORAGE_DRIVER`       |
 | `--session-ttl="…"`           | session TTL (time-to-live, lifetime)                                                                                                                         | duration |          `168h0m0s`          |        `SESSION_TTL`         |

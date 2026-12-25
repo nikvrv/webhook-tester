@@ -129,7 +129,7 @@ func NewCommand(log *zap.Logger, defaultHttpPort uint16) *cli.Command { //nolint
 			Name:      "write-timeout",
 			Category:  httpCategory,
 			Usage:     "maximum duration before timing out writes of the response (zero = no timeout)",
-			Value:     time.Second * 60, //nolint:mnd
+			Value:     time.Second * 90, //nolint:mnd
 			Sources:   cli.EnvVars("HTTP_WRITE_TIMEOUT"),
 			OnlyOnce:  true,
 			Validator: validateDuration("write timeout", time.Millisecond, time.Hour),

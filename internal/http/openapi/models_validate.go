@@ -9,7 +9,7 @@ import (
 
 func (data CreateSessionRequest) Validate() error {
 	const (
-		maxDelaySeconds                  = 30 // IMPORTANT! Must be less than http/writeTimeout value!
+		maxDelaySeconds                  = 60 // IMPORTANT! Must be less than http/writeTimeout value!
 		maxHeadersCount                  = 10
 		minHeaderKeyLen, maxHeaderKeyLen = 1, 40
 		maxHeaderValueLen                = 2048

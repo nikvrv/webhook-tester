@@ -10,6 +10,7 @@ on:
 
 jobs:
   docker-hub-description:
+    if: github.repository == 'tarampampam/webhook-tester'
     name: Docker Hub Description
     runs-on: ubuntu-latest
     steps:
