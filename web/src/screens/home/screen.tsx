@@ -1,4 +1,4 @@
-import { Title } from '@mantine/core'
+import { Center, Loader } from '@mantine/core'
 import { notifications as notify } from '@mantine/notifications'
 import React, { useEffect, useRef } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
@@ -97,13 +97,8 @@ export function HomeScreen(): React.JSX.Element {
   }, [navigate, newSession])
 
   return (
-    <>
-      <Title order={3} style={{ fontWeight: 300 }}>
-        WebHook Tester allows you to easily test webhooks and other types of HTTP requests
-      </Title>
-      <Title order={5} c="dimmed" pt={5} style={{ fontWeight: 300 }}>
-        Any requests sent to that URL are logged here instantly — you don&apos;t even have to refresh!
-      </Title>
-    </>
+    <Center py="xl">
+      <Loader aria-label="Loading webhook" />
+    </Center>
   )
 }

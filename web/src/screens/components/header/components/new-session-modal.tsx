@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react'
-import { Button, Checkbox, Group, Modal, NumberInput, Space, Text, Textarea } from '@mantine/core'
+import { Button, Checkbox, Group, Modal, NumberInput, Text, Textarea } from '@mantine/core'
 import { IconCodeAsterisk, IconHeading, IconHourglassHigh, IconVersions } from '@tabler/icons-react'
 import { notifications as notify } from '@mantine/notifications'
 import { useNavigate } from 'react-router-dom'
@@ -181,15 +181,9 @@ export const NewSessionModal: React.FC<{
       }
       centered
     >
-      <Text size="xs">
-        You have the ability to customize how your URL will respond by changing the status code, headers, response delay
-        and the content.
-      </Text>
-      <Space h="sm" />
       <NumberInput
         my="sm"
         label="Default status code"
-        description="The default status code for the URL"
         placeholder="200"
         allowDecimal={false}
         leftSection={<IconCodeAsterisk />}
@@ -203,7 +197,6 @@ export const NewSessionModal: React.FC<{
       <Textarea
         my="sm"
         label="Response headers"
-        description={`The list of headers to include in the response (one per line, max ${controls.head.limits.maxCount})`}
         placeholder={'Content-Type: application/json\nServer: WebhookTester\nX-Request-Id: 3C27:3A7ABF:250756C'}
         leftSection={<IconHeading />}
         styles={{ input: { fontFamily: 'monospace', fontSize: '0.9em' } }}
@@ -217,8 +210,7 @@ export const NewSessionModal: React.FC<{
       />
       <NumberInput
         my="sm"
-        label="Response delay"
-        description="The delay in seconds before the response is sent"
+        label="Response delay (seconds)"
         placeholder="0"
         allowDecimal={false}
         leftSection={<IconHourglassHigh />}
@@ -232,7 +224,6 @@ export const NewSessionModal: React.FC<{
       <Textarea
         my="sm"
         label="Response body"
-        description={`The content of the response${!!maxBodySize && maxBodySize > 0 && ` (max ${new Intl.NumberFormat().format(maxBodySize)} characters)`}`}
         placeholder={'{"message": "Hello, World!"}'}
         leftSection={<IconVersions />}
         styles={{ input: { fontFamily: 'monospace', fontSize: '0.9em' } }}

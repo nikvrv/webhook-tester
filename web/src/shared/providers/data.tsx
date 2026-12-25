@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { APIErrorNotFound, type Client, RequestEventAction } from '~/api'
 import { Database } from '~/db'
 import { UsedStorageKeys, useSettings, useStorage } from '~/shared'
@@ -163,7 +163,6 @@ export const DataProvider: React.FC<{
   const [allSessionIDs, setAllSessionIDs] = useState<ReadonlyArray<string>>([])
   const [request, setRequest] = useState<Readonly<Request> | null>(null)
   const [requests, setRequests] = useState<ReadonlyArray<Request>>([])
-  const [webHookUrl, setWebHookUrl] = useState<URL | null>(null)
 
   // the subscription closer function (if not null, it means the subscription is active)
   const closeSubRef = useRef<(() => void) | null>(null)
@@ -764,8 +763,7 @@ export const DataProvider: React.FC<{
       .catch(errHandler)
   }, [api, db, errHandler, setLastUsedSID])
 
-  // watch for the session changes and update the webhook URL
-  useEffect(() => {
+  const webHookUrl = useMemo(() => {
     if (session) {
       const baseUrl = publicUrlRoot ? new URL(publicUrlRoot.toString()) : new URL(window.location.origin)
 
@@ -773,8 +771,10 @@ export const DataProvider: React.FC<{
         baseUrl.pathname = `${baseUrl.pathname}/`
       }
 
-      setWebHookUrl(Object.freeze(new URL(session.sID, baseUrl)))
+      return Object.freeze(new URL(session.sID, baseUrl))
     }
+
+    return null
   }, [session, publicUrlRoot])
 
   return (

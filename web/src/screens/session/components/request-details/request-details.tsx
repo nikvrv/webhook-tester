@@ -14,35 +14,17 @@ export const RequestDetails: React.FC<{ loading?: boolean }> = ({ loading = fals
   const { showRequestDetails } = useSettings()
 
   const [headersExpanded, setHeadersExpanded] = useStorage<boolean>(false, UsedStorageKeys.RequestDetailsHeadersExpand)
-  const [elapsedTime, setElapsedTime] = useState<string | null>(null)
-  const [contentType, setContentType] = useState<string | null>(null)
+  const [now, setNow] = useState(() => dayjs())
+  const elapsedTime = request?.capturedAt ? dayjs(request.capturedAt).from(now) : null
+  const contentType = request?.headers.find(({ name }) => name.toLowerCase() === 'content-type')?.value ?? null
   const [payload, setPayload] = useState<Uint8Array | null>(null)
-
-  useEffect(
-    () => setContentType(request?.headers.find(({ name }) => name.toLowerCase() === 'content-type')?.value ?? null),
-    [request]
-  )
 
   // automatically update the payload
   useEffect(() => {
     request?.payload?.then((data) => setPayload(data))
   }, [request, request?.payload])
 
-  // automatically update the elapsed time
-  useEffect(
-    () => setElapsedTime(request?.capturedAt ? dayjs(request?.capturedAt).fromNow() : null),
-    [request?.capturedAt, setElapsedTime]
-  )
-  const interval = useInterval(
-    () => setElapsedTime(request?.capturedAt ? dayjs(request?.capturedAt).fromNow() : null),
-    1000
-  )
-
-  useEffect((): (() => void) => {
-    interval.start()
-
-    return interval.stop // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  useInterval(() => setNow(dayjs()), 1000, { autoInvoke: true })
 
   return (
     <Grid>

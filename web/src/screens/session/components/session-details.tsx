@@ -1,5 +1,5 @@
 import { CodeHighlight, CodeHighlightTabs } from '@mantine/code-highlight'
-import { Badge, Button, Flex, type MantineColor, Skeleton, Table, Text } from '@mantine/core'
+import { Accordion, Badge, Button, Group, type MantineColor, Paper, Skeleton, Stack, Table, Title } from '@mantine/core'
 import { notifications as notify } from '@mantine/notifications'
 import {
   IconBrandDebian,
@@ -17,6 +17,10 @@ import {
 import dayjs from 'dayjs'
 import React, { useCallback, useRef } from 'react'
 import { useData, UsedStorageKeys, useStorage } from '~/shared'
+
+const codeStyles = {
+  code: { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', width: '100%', paddingRight: '2.75rem' },
+} as const
 
 export const SessionDetails: React.FC<{ loading?: boolean }> = ({ loading = false }) => {
   const { session, webHookUrl } = useData()
@@ -41,7 +45,7 @@ export const SessionDetails: React.FC<{ loading?: boolean }> = ({ loading = fals
     }
 
     sendTestRequest(new URL(webHookUrl))
-      .then(() => {
+      .then((response) => {
         if (testNotifyID.current === null) {
           return
         }
@@ -49,7 +53,7 @@ export const SessionDetails: React.FC<{ loading?: boolean }> = ({ loading = fals
         notify.update({
           id: testNotifyID.current,
           title: `Request sent at ${dayjs().format('HH:mm:ss SSS')}`,
-          message: 'Check the console for details',
+          message: `HTTP ${response.status}`,
           autoClose: 2000,
           loading: false,
         })
@@ -72,205 +76,220 @@ export const SessionDetails: React.FC<{ loading?: boolean }> = ({ loading = fals
   return (
     <>
       {!!webHookUrl && (
-        <>
-          <Text>Here&apos;s your unique URL:</Text>
-          <Flex my="md" align="center" justify="space-between" gap="xs" direction={{ base: 'column', lg: 'row' }}>
-            <CodeHighlight code={webHookUrl.toString()} language="bash" w="100%" />
-            <Button.Group w={{ base: '100%', lg: 'auto' }}>
-              <Button
-                variant="gradient"
-                gradient={{ from: 'cyan', to: 'teal', deg: 90 }}
-                leftSection={<IconExternalLink size="1.4em" />}
-                component="a"
-                href={webHookUrl.toString()}
-                target="_blank"
-                disabled={loading}
-              >
-                Open in a new tab
-              </Button>
-              <Button
-                variant="gradient"
-                gradient={{ from: 'teal', to: 'cyan', deg: 90 }}
-                leftSection={<IconRun size="1.5em" />}
-                onClick={handleSendTestRequest}
-                onAuxClick={handleSendTestRequest}
-                disabled={loading}
-              >
-                Send a request
-              </Button>
-            </Button.Group>
-          </Flex>
-          <Text>Send simple POST request (execute next command in your terminal without leaving this page):</Text>
-          <CodeHighlightTabs
-            code={[
-              {
-                fileName: 'curl',
-                language: 'bash',
-                code: `curl -v -X POST --data '{"foo": "bar"}' ${webHookUrl.toString()}`,
-                icon: <IconBrandDebian size="1.2em" />,
-              },
-              {
-                fileName: 'wget',
-                language: 'bash',
-                code: `wget -O- --post-data '{"foo": "bar"}' ${webHookUrl.toString()}`,
-                icon: <IconBrandDebian size="1.2em" />,
-              },
-              {
-                fileName: 'HTTPie',
-                language: 'bash',
-                code: `http POST ${webHookUrl.toString()} foo=bar --verbose`,
-                icon: <IconBrandDebian size="1.2em" />,
-              },
-              {
-                fileName: 'get',
-                language: 'bash',
-                code: `get --data '{"foo": "bar"}' ${webHookUrl.toString()} --method=post --verbose`,
-                icon: <IconBrandDebian size="1.2em" />,
-              },
-              {
-                fileName: 'PowerShell',
-                language: 'bash',
-                code: `Invoke-RestMethod -Uri ${webHookUrl.toString()} -Method POST -Body '{"foo": "bar"}' -Verbose`,
-                icon: <IconBrandWindows size="1.2em" />,
-              },
-            ]}
-            onTabChange={(index) => setSelectedShellTab(index)}
-            activeTab={selectedShellTab}
-            w="100%"
-            my="md"
-          />
-          <Text>Code examples in different languages:</Text>
-          <CodeHighlightTabs
-            code={[
-              {
-                fileName: 'JavaScript',
-                language: 'javascript',
-                code: snippet('js', webHookUrl),
-                icon: <IconBrandJavascript size="1.2em" />,
-              },
-              {
-                fileName: 'Node.js',
-                language: 'javascript',
-                code: snippet('node', webHookUrl),
-                icon: <IconBrandNodejs size="1.2em" />,
-              },
-              {
-                fileName: 'Go',
-                language: 'go',
-                code: snippet('go', webHookUrl),
-                icon: <IconBrandGolang size="1.2em" />,
-              },
-              {
-                fileName: 'Java',
-                language: 'java',
-                code: snippet('java', webHookUrl),
-                icon: <IconCup size="1.2em" />,
-              },
-              {
-                fileName: 'Python',
-                language: 'python',
-                code: snippet('python', webHookUrl),
-                icon: <IconBrandPython size="1.2em" />,
-              },
-              {
-                fileName: 'PHP',
-                language: 'php',
-                code: snippet('php', webHookUrl),
-                icon: <IconBrandPhp size="1.2em" />,
-              },
-              {
-                fileName: 'Ruby',
-                language: 'ruby',
-                code: snippet('ruby', webHookUrl),
-                icon: <IconDiamond size="1.2em" />,
-              },
-              {
-                fileName: 'C#',
-                language: 'csharp',
-                code: snippet('csharp', webHookUrl),
-              },
-            ]}
-            onTabChange={(index) => setSelectedCodeTab(index)}
-            activeTab={selectedCodeTab}
-            w="100%"
-            my="md"
-            defaultExpanded={false}
-            withExpandButton
-          />
-        </>
+        <Paper withBorder radius="md" p="md">
+          <Stack gap="sm">
+            <Group justify="space-between">
+              <Title order={3}>Webhook URL</Title>
+              <Group gap="xs">
+                <Button
+                  variant="default"
+                  size="sm"
+                  leftSection={<IconExternalLink size={16} />}
+                  component="a"
+                  href={webHookUrl.toString()}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  disabled={loading}
+                >
+                  Open
+                </Button>
+                <Button
+                  color="teal"
+                  size="sm"
+                  leftSection={<IconRun size={17} />}
+                  onClick={handleSendTestRequest}
+                  disabled={loading}
+                >
+                  Send request
+                </Button>
+              </Group>
+            </Group>
+            <CodeHighlight code={webHookUrl.toString()} language="bash" w="100%" styles={codeStyles} />
+          </Stack>
+        </Paper>
       )}
       {loading && !session && [...Array(4)].map((_, i) => <Skeleton height={50} radius="xl" my="md" key={i} />)}
       {!!session && (
-        <Table my="md" highlightOnHover>
-          <Table.Thead>
-            <Table.Tr>
-              <Table.Th w={200} ta="right">
-                WebHook option
-              </Table.Th>
-              <Table.Th>Value</Table.Th>
-            </Table.Tr>
-          </Table.Thead>
-          <Table.Tbody>
-            {!!session.responseCode && (
-              <Table.Tr>
-                <Table.Td ta="right">Status code</Table.Td>
-                <Table.Td>
-                  <Badge
-                    color={((): MantineColor => {
-                      switch (true) {
-                        case session.responseCode <= 299:
-                          return 'teal'
-                        case session.responseCode <= 399:
-                          return 'orange'
-                        case session.responseCode <= 499:
-                          return 'red'
-                        default:
-                          return 'cyan'
-                      }
-                    })()}
-                  >
-                    {session.responseCode}
-                  </Badge>
-                </Table.Td>
-              </Table.Tr>
-            )}
-            {!!session.responseDelay && (
-              <Table.Tr>
-                <Table.Td ta="right">Delay</Table.Td>
-                <Table.Td>{session.responseDelay} sec</Table.Td>
-              </Table.Tr>
-            )}
-            {!!session.responseHeaders.length && (
-              <Table.Tr>
-                <Table.Td ta="right">Response headers</Table.Td>
-                <Table.Td>
-                  <CodeHighlight
-                    code={session.responseHeaders.map(({ name, value }) => `${name}: ${value}`).join('\n')}
-                    language="bash"
-                    expandCodeLabel="Show all headers"
-                    defaultExpanded={session.responseHeaders.length <= 5}
-                    withExpandButton
-                  />
-                </Table.Td>
-              </Table.Tr>
-            )}
-            {!!session.responseBody.length && (
-              <Table.Tr>
-                <Table.Td ta="right">Response body</Table.Td>
-                <Table.Td>
-                  <CodeHighlight
-                    code={String.fromCharCode(...session.responseBody)}
-                    language="json"
-                    styles={{ pre: { whiteSpace: 'pre-line' } }}
-                    expandCodeLabel="Show full response"
-                    defaultExpanded={session.responseBody.length <= 1000}
-                    withExpandButton
-                  />
-                </Table.Td>
-              </Table.Tr>
-            )}
-          </Table.Tbody>
-        </Table>
+        <Paper withBorder radius="md" p="md" my="md">
+          <Title order={4} mb="sm">
+            Response
+          </Title>
+          <Table highlightOnHover layout="fixed" horizontalSpacing="xs" verticalSpacing="sm">
+            <Table.Tbody>
+              {!!session.responseCode && (
+                <Table.Tr>
+                  <Table.Td w={{ base: 88, sm: 140 }} c="dimmed">
+                    Status code
+                  </Table.Td>
+                  <Table.Td>
+                    <Badge
+                      color={((): MantineColor => {
+                        switch (true) {
+                          case session.responseCode <= 299:
+                            return 'teal'
+                          case session.responseCode <= 399:
+                            return 'orange'
+                          case session.responseCode <= 499:
+                            return 'red'
+                          default:
+                            return 'cyan'
+                        }
+                      })()}
+                    >
+                      {session.responseCode}
+                    </Badge>
+                  </Table.Td>
+                </Table.Tr>
+              )}
+              {!!session.responseDelay && (
+                <Table.Tr>
+                  <Table.Td w={{ base: 88, sm: 140 }} c="dimmed">
+                    Delay
+                  </Table.Td>
+                  <Table.Td>{session.responseDelay} sec</Table.Td>
+                </Table.Tr>
+              )}
+              {!!session.responseHeaders.length && (
+                <Table.Tr>
+                  <Table.Td w={{ base: 88, sm: 140 }} c="dimmed">
+                    Headers
+                  </Table.Td>
+                  <Table.Td>
+                    <CodeHighlight
+                      code={session.responseHeaders.map(({ name, value }) => `${name}: ${value}`).join('\n')}
+                      language="bash"
+                      styles={codeStyles}
+                      expandCodeLabel="Show all headers"
+                      defaultExpanded={session.responseHeaders.length <= 5}
+                      withExpandButton={session.responseHeaders.length > 5}
+                    />
+                  </Table.Td>
+                </Table.Tr>
+              )}
+              {!!session.responseBody.length && (
+                <Table.Tr>
+                  <Table.Td w={{ base: 88, sm: 140 }} c="dimmed">
+                    Body
+                  </Table.Td>
+                  <Table.Td>
+                    <CodeHighlight
+                      code={new TextDecoder().decode(session.responseBody)}
+                      language="json"
+                      styles={codeStyles}
+                      expandCodeLabel="Show full response"
+                      defaultExpanded={session.responseBody.length <= 1000}
+                      withExpandButton={session.responseBody.length > 1000}
+                    />
+                  </Table.Td>
+                </Table.Tr>
+              )}
+            </Table.Tbody>
+          </Table>
+        </Paper>
+      )}
+      {webHookUrl && (
+        <Accordion variant="separated" radius="md">
+          <Accordion.Item value="examples">
+            <Accordion.Control>Request examples</Accordion.Control>
+            <Accordion.Panel>
+              <CodeHighlightTabs
+                code={[
+                  {
+                    fileName: 'curl',
+                    language: 'bash',
+                    code: `curl -v -X POST --data '{"foo": "bar"}' ${webHookUrl.toString()}`,
+                    icon: <IconBrandDebian size="1.2em" />,
+                  },
+                  {
+                    fileName: 'wget',
+                    language: 'bash',
+                    code: `wget -O- --post-data '{"foo": "bar"}' ${webHookUrl.toString()}`,
+                    icon: <IconBrandDebian size="1.2em" />,
+                  },
+                  {
+                    fileName: 'HTTPie',
+                    language: 'bash',
+                    code: `http POST ${webHookUrl.toString()} foo=bar --verbose`,
+                    icon: <IconBrandDebian size="1.2em" />,
+                  },
+                  {
+                    fileName: 'get',
+                    language: 'bash',
+                    code: `get --data '{"foo": "bar"}' ${webHookUrl.toString()} --method=post --verbose`,
+                    icon: <IconBrandDebian size="1.2em" />,
+                  },
+                  {
+                    fileName: 'PowerShell',
+                    language: 'bash',
+                    code: `Invoke-RestMethod -Uri ${webHookUrl.toString()} -Method POST -Body '{"foo": "bar"}' -Verbose`,
+                    icon: <IconBrandWindows size="1.2em" />,
+                  },
+                ]}
+                onTabChange={(index) => setSelectedShellTab(index)}
+                activeTab={selectedShellTab}
+                w="100%"
+                my="md"
+              />
+              <CodeHighlightTabs
+                code={[
+                  {
+                    fileName: 'JavaScript',
+                    language: 'javascript',
+                    code: snippet('js', webHookUrl),
+                    icon: <IconBrandJavascript size="1.2em" />,
+                  },
+                  {
+                    fileName: 'Node.js',
+                    language: 'javascript',
+                    code: snippet('node', webHookUrl),
+                    icon: <IconBrandNodejs size="1.2em" />,
+                  },
+                  {
+                    fileName: 'Go',
+                    language: 'go',
+                    code: snippet('go', webHookUrl),
+                    icon: <IconBrandGolang size="1.2em" />,
+                  },
+                  {
+                    fileName: 'Java',
+                    language: 'java',
+                    code: snippet('java', webHookUrl),
+                    icon: <IconCup size="1.2em" />,
+                  },
+                  {
+                    fileName: 'Python',
+                    language: 'python',
+                    code: snippet('python', webHookUrl),
+                    icon: <IconBrandPython size="1.2em" />,
+                  },
+                  {
+                    fileName: 'PHP',
+                    language: 'php',
+                    code: snippet('php', webHookUrl),
+                    icon: <IconBrandPhp size="1.2em" />,
+                  },
+                  {
+                    fileName: 'Ruby',
+                    language: 'ruby',
+                    code: snippet('ruby', webHookUrl),
+                    icon: <IconDiamond size="1.2em" />,
+                  },
+                  {
+                    fileName: 'C#',
+                    language: 'csharp',
+                    code: snippet('csharp', webHookUrl),
+                  },
+                ]}
+                onTabChange={(index) => setSelectedCodeTab(index)}
+                activeTab={selectedCodeTab}
+                w="100%"
+                my="md"
+                defaultExpanded={false}
+                withExpandButton
+              />
+            </Accordion.Panel>
+          </Accordion.Item>
+        </Accordion>
       )}
     </>
   )

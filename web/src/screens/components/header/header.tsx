@@ -1,4 +1,4 @@
-import { Burger, Button, Center, Group, Image, Popover } from '@mantine/core'
+import { Burger, Button, Center, Group, Image, Popover, Text } from '@mantine/core'
 import { useClipboard, useDisclosure } from '@mantine/hooks'
 import { notifications as notify } from '@mantine/notifications'
 import {
@@ -7,7 +7,6 @@ import {
   IconBuildingTunnel,
   IconCirclePlusFilled,
   IconCopy,
-  IconHelpHexagonFilled,
   IconRefreshAlert,
   IconUsersGroup,
 } from '@tabler/icons-react'
@@ -16,7 +15,7 @@ import { Link } from 'react-router-dom'
 import type { SemVer } from 'semver'
 import LogoTextSvg from '~/assets/logo-text.svg'
 import { useData, useSettings } from '~/shared'
-import { HelpModal, NewSessionModal, SessionSwitch, UISettings } from './components'
+import { NewSessionModal, SessionSwitch, UISettings } from './components'
 
 export const Header: React.FC<{
   currentVersion: SemVer | null
@@ -28,7 +27,6 @@ export const Header: React.FC<{
   const { webHookUrl, allSessionIDs } = useData()
   const { tunnelEnabled, tunnelUrl } = useSettings()
   const [isNewSessionModalOpened, newSessionModalHandlers] = useDisclosure(false)
-  const [isHelpModalOpened, helpModalHandlers] = useDisclosure(false)
 
   const isUpdateAvailable: boolean | null =
     currentVersion && latestVersion && currentVersion.compare(latestVersion) === -1
@@ -50,42 +48,38 @@ export const Header: React.FC<{
   return (
     <>
       <NewSessionModal opened={isNewSessionModalOpened} onClose={newSessionModalHandlers.close} />
-      <HelpModal opened={isHelpModalOpened} onClose={helpModalHandlers.close} />
 
-      <Group h="100%" px="md" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <Burger opened={isBurgerOpened} onClick={onBurgerClick} hiddenFrom="sm" size="sm" />
-        <Group>
+      <Group h="100%" px="sm" gap="xs" wrap="nowrap" justify="space-between">
+        <Burger
+          aria-label="Toggle requests"
+          opened={isBurgerOpened}
+          onClick={onBurgerClick}
+          hiddenFrom="sm"
+          size="sm"
+        />
+        <Group visibleFrom="sm">
           <Image
+            alt="Webhook Tester"
             src={LogoTextSvg}
             h={20}
             w="auto"
             fit="scale-down"
             title={currentVersion ? 'v' + currentVersion.toString() : undefined}
           />
-          <Button.Group visibleFrom="sm">
+
+          {tunnelEnabled && !!tunnelUrl && window.location.hostname !== tunnelUrl.hostname && (
             <Button
               variant="default"
               size="xs"
-              leftSection={<IconHelpHexagonFilled size="1.3em" />}
-              onClick={helpModalHandlers.open}
+              visibleFrom="md"
+              leftSection={<IconBuildingTunnel size="1.3em" />}
+              component={Link}
+              to={tunnelUrl.toString()}
+              target="_blank"
             >
-              Help
+              Tunnel
             </Button>
-
-            {tunnelEnabled && !!tunnelUrl && window.location.hostname !== tunnelUrl.hostname && (
-              <Button
-                variant="default"
-                size="xs"
-                leftSection={<IconBuildingTunnel size="1.3em" />}
-                component={Link}
-                to={tunnelUrl.toString()}
-                target="_blank"
-              >
-                Tunnel
-              </Button>
-            )}
-          </Button.Group>
-
+          )}
           <Button.Group visibleFrom="lg">
             {isUpdateAvailable && !!latestVersion ? (
               <Button
@@ -113,17 +107,15 @@ export const Header: React.FC<{
             )}
           </Button.Group>
         </Group>
-        <Group visibleFrom="xs">
+        <Group>
           <Button.Group>
             <Popover width={250} position="bottom" shadow="md" withArrow>
               <Popover.Target>
-                <Button
-                  leftSection={<IconAdjustmentsAlt size="1.3em" />}
-                  px="sm"
-                  variant="gradient"
-                  gradient={{ from: 'teal', to: 'lime', deg: 90 }}
-                >
-                  UI settings
+                <Button aria-label="UI settings" px="sm" variant="default">
+                  <IconAdjustmentsAlt size="1.3em" />
+                  <Text component="span" visibleFrom="sm" size="sm" ml="xs">
+                    UI settings
+                  </Text>
                 </Button>
               </Popover.Target>
               <Popover.Dropdown>
@@ -134,13 +126,11 @@ export const Header: React.FC<{
             {allSessionIDs.length > 1 && (
               <Popover position="bottom" shadow="md" withArrow>
                 <Popover.Target>
-                  <Button
-                    px="sm"
-                    variant="gradient"
-                    gradient={{ from: 'lime', to: 'lime', deg: 90 }}
-                    leftSection={<IconUsersGroup size="1.3em" />}
-                  >
-                    WebHooks
+                  <Button px="sm" variant="default" aria-label="WebHooks">
+                    <IconUsersGroup size="1.3em" />
+                    <Text component="span" visibleFrom="sm" size="sm" ml="xs">
+                      WebHooks
+                    </Text>
                   </Button>
                 </Popover.Target>
                 <Popover.Dropdown>
@@ -153,20 +143,17 @@ export const Header: React.FC<{
 
             <Button
               leftSection={<IconCopy size="1.2em" />}
-              variant="gradient"
-              gradient={{ from: 'lime', to: 'lime', deg: 90 }}
-              color="lime"
+              variant="default"
               onClick={handleCopyWebhookUrl}
               disabled={!webHookUrl}
               visibleFrom="md"
             >
-              Copy Webhook URL
+              Copy URL
             </Button>
 
             <Button
               leftSection={<IconCirclePlusFilled size="1.3em" />}
-              variant="gradient"
-              gradient={{ from: 'lime', to: 'teal', deg: 90 }}
+              color="teal"
               onClick={newSessionModalHandlers.open}
             >
               New URL

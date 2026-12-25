@@ -1,4 +1,4 @@
-import React, { useEffect, useState, type CSSProperties } from 'react'
+import React, { useMemo, useState, type CSSProperties } from 'react'
 import { Alert, Box, Divider, Grid, NativeSelect } from '@mantine/core'
 import { IconInfoCircle, IconScissors } from '@tabler/icons-react'
 
@@ -15,7 +15,7 @@ export const ViewHex: React.FC<{
   const [lineNumberType, setLineNumberType] = useState<NumberBase>(NumberBase.Hexadecimal)
   const [displayType, setDisplayType] = useState<NumberBase>(NumberBase.Hexadecimal)
   const [lineSize, setLineSize] = useState<number>(16)
-  const [trimmed, setTrimmed] = useState<boolean>(false)
+  const trimmed = input.length > lengthLimit
 
   /**
    * Data items are stored in a 2D array where each item is a tuple of two strings:
@@ -35,17 +35,8 @@ export const ViewHex: React.FC<{
    *   [['64', 'd'], ['0a', undefined]]
    * ]
    */
-  const [dataItems, setDataItems] = useState<ReadonlyArray<DataLine>>([])
-
-  useEffect(() => {
-    if (input.length === 0) {
-      setDataItems([])
-
-      return
-    }
-
-    const length = input.length > lengthLimit ? lengthLimit : input.length // limit the number of bytes
-    setTrimmed(input.length > lengthLimit)
+  const dataItems = useMemo(() => {
+    const length = Math.min(input.length, lengthLimit)
 
     // preallocate the data items array
     const lines = new Array<DataLine>(Math.ceil(length / lineSize))
@@ -66,7 +57,7 @@ export const ViewHex: React.FC<{
       }
     }
 
-    setDataItems(lines)
+    return lines
   }, [input, displayType, lineSize, lengthLimit])
 
   const fontSize: string | number = '0.75em'
@@ -90,7 +81,7 @@ export const ViewHex: React.FC<{
           <NativeSelect
             size="xs"
             mb="sm"
-            description="Line number type"
+            label="Line number type"
             ta="right"
             data={Object.values(NumberBase)}
             value={lineNumberType}
@@ -110,7 +101,7 @@ export const ViewHex: React.FC<{
           <NativeSelect
             size="xs"
             mb="sm"
-            description="Data representation type"
+            label="Data representation type"
             data={Object.values(NumberBase)}
             value={displayType}
             onChange={(e) => setDisplayType(e.currentTarget.value as NumberBase)}
@@ -154,7 +145,7 @@ export const ViewHex: React.FC<{
           <NativeSelect
             size="xs"
             mb="sm"
-            description="Line size in bytes"
+            label="Line size in bytes"
             data={LineSizes.map((size) => size.toString())}
             value={lineSize.toString()}
             onChange={(e) => setLineSize(parseInt(e.currentTarget.value))}

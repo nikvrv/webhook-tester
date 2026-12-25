@@ -1,6 +1,5 @@
-import { Blockquote } from '@mantine/core'
 import { notifications as notify } from '@mantine/notifications'
-import { IconInfoCircle, IconRocket } from '@tabler/icons-react'
+import { IconRocket } from '@tabler/icons-react'
 import dayjs from 'dayjs'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
@@ -189,15 +188,9 @@ export function SessionAndRequestScreen(): React.JSX.Element {
     })
   }, [sID, rID, listeners, navigate, switchToRequest, switchToSession])
 
-  return (
-    (!!request && <RequestDetails loading={requestLoading} />) || (
-      <>
-        <SessionDetails loading={sessionLoading} />
-        <Blockquote my="lg" color="blue" icon={<IconInfoCircle />}>
-          Click &quot;New URL&quot; (in the top right corner) to create a new url with the ability to customize status
-          code, response body, etc.
-        </Blockquote>
-      </>
-    )
+  return request ? (
+    <RequestDetails key={request.rID} loading={requestLoading} />
+  ) : (
+    <SessionDetails loading={sessionLoading} />
   )
 }
